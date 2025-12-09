@@ -182,7 +182,50 @@ def save_model(model, path):
     with gzip.open(path, "wb") as f:
         pickle.dump(model, f)
 
+def evaluate_model(model, X, y, dataset_label):
+    y_pred = model.predict(X)
+    metrics = {
+        "type": "metrics",
+        "dataset": dataset_label,
+        "precision": round(precision_score(y, y_pred), 4),
+        "balanced_accuracy": round(balanced_accuracy_score(y, y_pred), 4),
+        "recall": round(recall_score(y, y_pred), 4),
+        "f1_score": round(f1_score(y, y_pred), 4)
+    }
+    return metrics, y_pred
 
+def get_confusion_dict(y_true, y_pred, dataset_label):
+    cm = confusion_matrix(y_true, y_pred)
+    return {
+        "type": "cm_matrix",
+        "dataset": dataset_label,
+        "true_0": {"predicted_0": int(cm[0][0]), "predicted_1": int(cm[0][1])},
+        "true_1": {"predicted_0": int(cm[1][0]), "predicted_1": int(cm[1][1])}
+    }
+
+def main():
+    os.makedirs("files/output", exist_ok=True)
+
+    df_train = clean_data(load_data("files/input/train_data.csv.zip"))
+    df_test = clean_data(load_data("files/input/test_data.csv.zip"))
+
+    X_train, y_train, X_test, y_test = split_features_labels(df_train, df_test)
+
+    pipeline = build_pipeline()
+    grid_search = tune_hyperparameters(pipeline)
+    model = grid_search.fit(X_train, y_train)
+
+    metrics_train, y_pred_train = evaluate_model(model, X_train, y_train, "train")
+    metrics_test, y_pred_test = evaluate_model(model, X_test, y_test, "test")
+
+    cm_train = get_confusion_dict(y_train, y_pred_train, "train")
+    cm_test = get_confusion_dict(y_test, y_pred_test, "test")
+
+    with open("files/output/metrics.json", "w") as f:
+        for entry in [metrics_train, metrics_test, cm_train, cm_test]:
+            f.write(json.dumps(entry) + "\n")
+
+    save_model(model, "files/models/model.pkl.gz")
 
 if __name__ == "__main__":
     main()
